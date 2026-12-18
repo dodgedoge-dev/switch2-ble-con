@@ -1,0 +1,21 @@
+# Build outputs
+build/
+out/
+.vs/
+.cache/
+*.user
+*.pdb
+*.ilk
+*.exp
+*.lib
+*.dll
+*.exe
+
+# Runtime data
+data/
+firmware/
+logs/
+tmp/
+*.tlv
+*.log
+*.log.*

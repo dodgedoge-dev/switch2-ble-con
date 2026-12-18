@@ -1,0 +1,1599 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>switch2con Test GUI &amp; Gamepad Bridge</title>
+  <style>
+    :root {
+      --bg: #0f141b;
+      --panel: #171e29;
+      --panel-2: #1e2736;
+      --border: #2c384d;
+      --text: #e6edf3;
+      --muted: #93a1b5;
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+      --danger-hover: #dc2626;
+      --nintendo-red: #e60012;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      font-size: 14px;
+      line-height: 1.5;
+    }
+    header {
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 20px;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .header-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 16px;
+    }
+    .brand-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--nintendo-red);
+      box-shadow: 0 0 8px var(--nintendo-red);
+    }
+    .server-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .status-strip {
+      margin-top: 10px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-family: var(--mono);
+      font-size: 12px;
+    }
+    .badge.ok { border-color: rgba(34,197,94,0.5); color: #86efac; }
+    .badge.warn { border-color: rgba(245,158,11,0.5); color: #fde68a; }
+    .badge.danger { border-color: rgba(239,68,68,0.5); color: #fca5a5; }
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--muted);
+    }
+    .badge.ok .dot { background: var(--ok); }
+    .badge.warn .dot { background: var(--warn); }
+    .badge.danger .dot { background: var(--danger); }
+
+    main {
+      max-width: 1440px;
+      margin: 0 auto;
+      padding: 16px 20px 32px;
+      display: grid;
+      grid-template-columns: repeat(12, 1fr);
+      gap: 16px;
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-top: 4px solid var(--panel-accent, var(--border));
+      border-radius: 10px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .card-gamepad {
+      --panel-accent: #06b6d4;
+      background: linear-gradient(180deg, rgba(6, 182, 212, 0.09) 0%, var(--panel) 90px);
+      border-color: rgba(6, 182, 212, 0.35);
+      border-top-color: #06b6d4;
+    }
+    .card-gamepad .card-header { border-bottom-color: rgba(6, 182, 212, 0.25); }
+    .card-gamepad .card-title { color: #67e8f9; }
+
+    .card-cli {
+      --panel-accent: #a855f7;
+      background: linear-gradient(180deg, rgba(168, 85, 247, 0.09) 0%, var(--panel) 90px);
+      border-color: rgba(168, 85, 247, 0.35);
+      border-top-color: #a855f7;
+    }
+    .card-cli .card-header { border-bottom-color: rgba(168, 85, 247, 0.25); }
+    .card-cli .card-title { color: #d8b4fe; }
+
+    .card-manual {
+      --panel-accent: #10b981;
+      background: linear-gradient(180deg, rgba(16, 185, 129, 0.09) 0%, var(--panel) 90px);
+      border-color: rgba(16, 185, 129, 0.35);
+      border-top-color: #10b981;
+    }
+    .card-manual .card-header { border-bottom-color: rgba(16, 185, 129, 0.25); }
+    .card-manual .card-title { color: #6ee7b7; }
+
+    .card-logs {
+      --panel-accent: #f59e0b;
+      background: linear-gradient(180deg, rgba(245, 158, 11, 0.09) 0%, var(--panel) 90px);
+      border-color: rgba(245, 158, 11, 0.35);
+      border-top-color: #f59e0b;
+    }
+    .card-logs .card-header { border-bottom-color: rgba(245, 158, 11, 0.25); }
+    .card-logs .card-title { color: #fde68a; }
+    .span-12 { grid-column: span 12; }
+    .span-7 { grid-column: span 7; }
+    .span-6 { grid-column: span 6; }
+    .span-5 { grid-column: span 5; }
+    @media (max-width: 1024px) {
+      .span-7, .span-6, .span-5 { grid-column: span 12; }
+    }
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 8px;
+    }
+    .card-title {
+      font-size: 15px;
+      font-weight: 700;
+      margin: 0;
+    }
+    .card-sub {
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .field {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+    }
+    .field label {
+      color: var(--muted);
+      white-space: nowrap;
+    }
+    input[type="text"], input[type="number"], select {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 8px;
+      font-size: 13px;
+      font-family: inherit;
+    }
+    input[type="number"] { width: 82px; font-family: var(--mono); }
+    select { max-width: 100%; }
+    button {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 12px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.12s, border-color 0.12s, transform 0.05s;
+      user-select: none;
+    }
+    button:hover:not(:disabled) {
+      background: #273244;
+      border-color: #41526e;
+    }
+    button:active:not(:disabled) { transform: translateY(1px); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    button.primary:hover:not(:disabled) { background: var(--accent-hover); }
+    button.ok { background: #15803d; border-color: #16a34a; color: #fff; }
+    button.ok:hover:not(:disabled) { background: #166534; }
+    button.warn { background: #b45309; border-color: #d97706; color: #fff; }
+    button.warn:hover:not(:disabled) { background: #92400e; }
+    button.danger { background: var(--danger); border-color: var(--danger); color: #fff; }
+    button.danger:hover:not(:disabled) { background: var(--danger-hover); }
+    button.active-btn {
+      background: var(--accent);
+      border-color: #60a5fa;
+      color: #fff;
+      box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.35);
+    }
+
+    .cli-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 10px;
+    }
+    .cli-box {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .cli-box-title {
+      font-family: var(--mono);
+      font-size: 12px;
+      color: #93c5fd;
+      font-weight: 700;
+    }
+
+    .gamepad-preview {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+    }
+    @media (max-width: 640px) {
+      .gamepad-preview { grid-template-columns: 1fr; }
+    }
+    .stick-visual-wrap {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .stick-pad {
+      position: relative;
+      width: 110px;
+      height: 110px;
+      border-radius: 50%;
+      background: #0d1219;
+      border: 2px solid var(--border);
+      flex-shrink: 0;
+      touch-action: none;
+    }
+    .stick-pad::before, .stick-pad::after {
+      content: "";
+      position: absolute;
+      background: rgba(147, 161, 181, 0.18);
+      pointer-events: none;
+    }
+    .stick-pad::before { left: 50%; top: 0; bottom: 0; width: 1px; }
+    .stick-pad::after { top: 50%; left: 0; right: 0; height: 1px; }
+    .stick-knob {
+      position: absolute;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: var(--accent);
+      border: 2px solid #fff;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+    }
+
+    .btn-sections {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 10px;
+    }
+    .btn-group {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+    }
+    .btn-group-title {
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 8px;
+      font-weight: 600;
+    }
+    .btn-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .pad-btn {
+      min-width: 56px;
+      padding: 8px 10px;
+      font-family: var(--mono);
+      font-size: 12px;
+    }
+    .manual-sticks {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 12px;
+    }
+    .manual-stick-card {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .rumble-bar-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-family: var(--mono);
+      font-size: 13px;
+    }
+    .rumble-track {
+      flex: 1;
+      height: 14px;
+      background: #0d1219;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .rumble-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #3b82f6, #ef4444);
+      transition: width 0.05s linear;
+    }
+    pre.console-box {
+      margin: 0;
+      background: #0b0f15;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      font-family: var(--mono);
+      font-size: 12px;
+      max-height: 280px;
+      overflow: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+      color: #cbd5e1;
+    }
+    .hint {
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .mono { font-family: var(--mono); }
+    .pill-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      min-height: 24px;
+    }
+    .pill {
+      padding: 2px 7px;
+      border-radius: 4px;
+      background: rgba(59, 130, 246, 0.22);
+      border: 1px solid rgba(59, 130, 246, 0.5);
+      color: #bfdbfe;
+      font-family: var(--mono);
+      font-size: 11px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="header-top">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <span>switch2con Test GUI &amp; Gamepad Bridge</span>
+      </div>
+      <div class="server-bar">
+        <div class="field">
+          <label for="server-url">Server URL</label>
+          <input id="server-url" type="text" size="26" value="">
+        </div>
+        <button id="btn-reconnect-ws" type="button">Reconnect</button>
+        <button id="btn-health" type="button">health</button>
+        <button id="btn-neutral-top" type="button" class="warn">Emergency Neutral</button>
+      </div>
+    </div>
+    <div class="status-strip">
+      <span id="badge-ws-events" class="badge"><span class="dot"></span>Events WS: disconnected</span>
+      <span id="badge-ws-input" class="badge"><span class="dot"></span>Input WS: idle</span>
+      <span id="badge-state" class="badge"><span class="dot"></span>state: unknown</span>
+      <span id="badge-ready" class="badge"><span class="dot"></span>inputReady: false</span>
+      <span id="badge-ltk" class="badge">pairingLtkReady: false</span>
+      <span id="badge-peer" class="badge">peer: -</span>
+      <span id="badge-interval" class="badge">interval: -</span>
+      <span id="badge-lease" class="badge">lease: idle</span>
+    </div>
+  </header>
+
+  <main>
+    <!-- 1. Gamepad Bridge -->
+    <section class="card card-gamepad span-7">
+      <div class="card-header">
+        <div>
+          <h2 class="card-title">Gamepad Detection &amp; Switch 2 Input Bridge</h2>
+          <div class="card-sub">Select a connected PC gamepad from the dropdown and stream inputs to Switch 2 over WebSocket (/ws/v1/input)</div>
+        </div>
+        <button id="btn-toggle-bridge" type="button" class="ok">Bridge to Switch: OFF</button>
+      </div>
+
+      <div class="row">
+        <div class="field" style="flex:1; min-width:260px;">
+          <label for="gamepad-select">Gamepad</label>
+          <select id="gamepad-select" style="flex:1;">
+            <option value="">(No gamepad detected - press any button)</option>
+          </select>
+        </div>
+        <button id="btn-rescan-gamepads" type="button">Rescan</button>
+      </div>
+      <div class="hint">
+        Note: Due to browser Gamepad API restrictions, press any button or move a stick on your gamepad after opening this page for it to appear in the dropdown.
+      </div>
+
+      <div class="row">
+        <div class="field">
+          <label for="gp-mapping-mode">Button Layout</label>
+          <select id="gp-mapping-mode">
+            <option value="physical">Match Physical Position (Xbox B-&gt;A / A-&gt;B / Y-&gt;X / X-&gt;Y)</option>
+            <option value="label">Match Face Labels (0-&gt;A / 1-&gt;B / 2-&gt;X / 3-&gt;Y)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="gp-deadzone">Deadzone</label>
+          <input id="gp-deadzone" type="range" min="0" max="30" value="8">
+          <span id="gp-deadzone-val" class="mono">8%</span>
+        </div>
+        <div class="field">
+          <label for="gp-lease-ms">leaseMs</label>
+          <input id="gp-lease-ms" type="number" min="50" max="600" value="200">
+        </div>
+        <label class="field">
+          <input id="gp-rumble-sync" type="checkbox">
+          <span>Mirror Switch rumble to gamepad</span>
+        </label>
+      </div>
+
+      <div class="gamepad-preview">
+        <div>
+          <div class="btn-group-title">Selected Gamepad Live Input Preview</div>
+          <div class="stick-visual-wrap">
+            <div class="stick-pad" title="Left Stick">
+              <div id="gp-l-knob" class="stick-knob"></div>
+            </div>
+            <div class="stick-pad" title="Right Stick">
+              <div id="gp-r-knob" class="stick-knob"></div>
+            </div>
+          </div>
+          <div class="row" style="margin-top:8px; font-family:var(--mono); font-size:12px;">
+            <span id="gp-l-coords">L: (0, 0)</span>
+            <span id="gp-r-coords">R: (0, 0)</span>
+          </div>
+        </div>
+        <div>
+          <div class="btn-group-title">Active Buttons (Mapped to Switch 2)</div>
+          <div id="gp-active-buttons" class="pill-list">
+            <span class="hint">None</span>
+          </div>
+          <div class="btn-group-title" style="margin-top:10px;">Bridge Statistics</div>
+          <div id="gp-bridge-stats" class="mono hint">Stopped (sent: 0)</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. CLI Control Panel -->
+    <section class="card card-cli span-5">
+      <div class="card-header">
+        <div>
+          <h2 class="card-title">CLI Command Panel</h2>
+          <div class="card-sub">Try every switch2con CLI subcommand directly against the local server API</div>
+        </div>
+      </div>
+
+      <div class="cli-grid">
+        <div class="cli-box">
+          <div class="cli-box-title">pair / connect / wake / disconnect</div>
+          <div class="row">
+            <label class="field"><input id="cli-wait" type="checkbox" checked><span>--wait</span></label>
+            <div class="field">
+              <label for="cli-timeout">--timeout (s)</label>
+              <input id="cli-timeout" type="number" min="1" max="300" value="30">
+            </div>
+          </div>
+          <div class="row">
+            <label class="field"><input id="cli-wake" type="checkbox"><span>connect --wake</span></label>
+            <div class="field">
+              <label for="cli-wake-delay">--wake-delay-ms</label>
+              <input id="cli-wake-delay" type="number" min="0" max="60000" value="10000">
+            </div>
+          </div>
+          <div class="row">
+            <button id="btn-pair" type="button" class="primary">pair</button>
+            <button id="btn-connect" type="button" class="primary">connect</button>
+            <button id="btn-wake" type="button">wake</button>
+            <button id="btn-disconnect" type="button">disconnect</button>
+            <button id="btn-unpair" type="button" class="danger">unpair</button>
+          </div>
+        </div>
+
+        <div class="cli-box">
+          <div class="cli-box-title">status / diagnostics / rumble / shutdown</div>
+          <div class="row">
+            <button id="btn-status" type="button">status</button>
+            <button id="btn-diagnostics" type="button">diagnostics</button>
+            <button id="btn-rumble-get" type="button">rumble</button>
+            <button id="btn-input-get" type="button">GET input</button>
+          </div>
+          <div class="row">
+            <button id="btn-neutral" type="button" class="warn">neutral</button>
+            <button id="btn-shutdown" type="button" class="danger">shutdown</button>
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <div class="btn-group-title">HD Rumble 2 Live Monitor</div>
+        <div class="rumble-bar-row">
+          <span style="width:24px;">L</span>
+          <div class="rumble-track"><div id="rumble-l-bar" class="rumble-fill"></div></div>
+          <span id="rumble-l-val" style="width:44px; text-align:right;">0.00</span>
+        </div>
+        <div class="rumble-bar-row" style="margin-top:6px;">
+          <span style="width:24px;">R</span>
+          <div class="rumble-track"><div id="rumble-r-bar" class="rumble-fill"></div></div>
+          <span id="rumble-r-val" style="width:44px; text-align:right;">0.00</span>
+        </div>
+        <div id="rumble-meta" class="mono hint" style="margin-top:6px;">seq: 0 | epoch: 0 | overflow: 0</div>
+      </div>
+    </section>
+
+    <!-- 3. Manual Input (press / stick) -->
+    <section class="card card-manual span-7">
+      <div class="card-header">
+        <div>
+          <h2 class="card-title">Manual Input Test (CLI press / stick)</h2>
+          <div class="card-sub">Test Switch 2 controller inputs using on-screen buttons and virtual sticks</div>
+        </div>
+        <div class="row">
+          <div class="field">
+            <label for="manual-mode">Mode</label>
+            <select id="manual-mode">
+              <option value="press">CLI press (hold for --ms, then neutral)</option>
+              <option value="hold">Hold (active while pointer is down)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="press-ms">--ms</label>
+            <input id="press-ms" type="number" min="0" max="5000" value="120">
+          </div>
+          <div class="field">
+            <label for="press-lease-ms">--lease-ms</label>
+            <input id="press-lease-ms" type="number" min="50" max="600" placeholder="Auto">
+          </div>
+        </div>
+      </div>
+
+      <div class="row">
+        <span class="hint">Multi-button combo (check buttons, then click "Press Selected"):</span>
+        <span id="combo-summary" class="mono hint">None</span>
+        <button id="btn-combo-press" type="button" class="primary">Press Selected</button>
+        <button id="btn-combo-clear" type="button">Clear</button>
+      </div>
+
+      <div id="manual-buttons-container" class="btn-sections"></div>
+
+      <div class="manual-sticks">
+        <div class="manual-stick-card">
+          <div class="row" style="justify-content:space-between;">
+            <strong>Left Stick (CLI: stick left x y)</strong>
+            <button id="btn-l-center" type="button">Center</button>
+          </div>
+          <div class="stick-visual-wrap">
+            <div id="manual-l-pad" class="stick-pad" style="cursor:crosshair;">
+              <div id="manual-l-knob" class="stick-knob"></div>
+            </div>
+            <div style="display:flex; flex-direction:column; gap:6px; flex:1;">
+              <div class="row">
+                <label class="field">X <input id="manual-lx" type="number" min="-100" max="100" value="0"></label>
+                <label class="field">Y <input id="manual-ly" type="number" min="-100" max="100" value="0"></label>
+              </div>
+              <div class="row">
+                <label class="field">--ms <input id="stick-l-ms" type="number" min="0" max="5000" value="300"></label>
+                <button id="btn-send-l-stick" type="button" class="primary">Send stick left</button>
+              </div>
+              <div class="row">
+                <button type="button" data-preset="left:0:100">Up</button>
+                <button type="button" data-preset="left:0:-100">Down</button>
+                <button type="button" data-preset="left:-100:0">Left</button>
+                <button type="button" data-preset="left:100:0">Right</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="manual-stick-card">
+          <div class="row" style="justify-content:space-between;">
+            <strong>Right Stick (CLI: stick right x y)</strong>
+            <button id="btn-r-center" type="button">Center</button>
+          </div>
+          <div class="stick-visual-wrap">
+            <div id="manual-r-pad" class="stick-pad" style="cursor:crosshair;">
+              <div id="manual-r-knob" class="stick-knob"></div>
+            </div>
+            <div style="display:flex; flex-direction:column; gap:6px; flex:1;">
+              <div class="row">
+                <label class="field">X <input id="manual-rx" type="number" min="-100" max="100" value="0"></label>
+                <label class="field">Y <input id="manual-ry" type="number" min="-100" max="100" value="0"></label>
+              </div>
+              <div class="row">
+                <label class="field">--ms <input id="stick-r-ms" type="number" min="0" max="5000" value="300"></label>
+                <button id="btn-send-r-stick" type="button" class="primary">Send stick right</button>
+              </div>
+              <div class="row">
+                <button type="button" data-preset="right:0:100">Up</button>
+                <button type="button" data-preset="right:0:-100">Down</button>
+                <button type="button" data-preset="right:-100:0">Left</button>
+                <button type="button" data-preset="right:100:0">Right</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. Diagnostics & CLI Output Log -->
+    <section class="card card-logs span-5">
+      <div class="card-header">
+        <div>
+          <h2 class="card-title">Execution Log &amp; JSON Response</h2>
+          <div class="card-sub">Inspect equivalent switch2con CLI commands and server responses</div>
+        </div>
+        <button id="btn-clear-log" type="button">Clear Log</button>
+      </div>
+      <div class="btn-group-title">Latest Detailed Response (status / diagnostics / error)</div>
+      <pre id="detail-json" class="console-box">(Click status or diagnostics to view detailed JSON)</pre>
+      <div class="btn-group-title">CLI Equivalent Commands &amp; Activity Log</div>
+      <pre id="cli-log" class="console-box"></pre>
+    </section>
+  </main>
+
+  <script>
+    (() => {
+      const $ = (id) => document.getElementById(id);
+
+      const state = {
+        eventsWs: null,
+        inputWs: null,
+        bridgeEnabled: false,
+        bridgeTimer: null,
+        selectedGamepadIndex: null,
+        lastSentKey: "",
+        lastSentAt: 0,
+        bridgeSendCount: 0,
+        bridgeSeq: 0,
+        rumbleSyncLastAt: 0,
+        comboSelection: new Set(),
+        eventsReconnectTimer: null,
+        inputReconnectTimer: null,
+        statusPollTimer: null,
+        lastGamepadSignature: null,
+        manualInputSeq: 0,
+      };
+
+      const BUTTON_GROUPS = [
+        { title: "Face", buttons: ["A", "B", "X", "Y"] },
+        { title: "D-Pad", buttons: ["DPAD_UP", "DPAD_DOWN", "DPAD_LEFT", "DPAD_RIGHT"] },
+        { title: "Shoulders", buttons: ["L", "R", "ZL", "ZR"] },
+        { title: "System / Stick Press", buttons: ["MINUS", "PLUS", "HOME", "CAPTURE", "L_STICK_PRESS", "R_STICK_PRESS"] },
+        { title: "Switch 2 Extra", buttons: ["C", "GL", "GR"] },
+      ];
+
+      function initServerUrl() {
+        const defaultOrigin = (window.location.origin && window.location.origin !== "null")
+          ? window.location.origin
+          : "http://127.0.0.1:8720";
+        $("server-url").value = defaultOrigin;
+      }
+
+      function getBaseUrl() {
+        return $("server-url").value.trim().replace(/\/+$/, "");
+      }
+
+      function toWsUrl(pathAndQuery) {
+        const base = getBaseUrl();
+        const wsBase = base.replace(/^https:/i, "wss:").replace(/^http:/i, "ws:");
+        return wsBase + pathAndQuery;
+      }
+
+      function logLine(cliCmd, summary) {
+        const now = new Date().toLocaleTimeString("en-US", { hour12: false });
+        const el = $("cli-log");
+        const line = `[${now}] $ ${cliCmd}\n  -> ${summary}\n`;
+        el.textContent = (line + el.textContent).slice(0, 12000);
+      }
+
+      function setDetailJson(obj) {
+        $("detail-json").textContent = typeof obj === "string" ? obj : JSON.stringify(obj, null, 2);
+      }
+
+      function setBadge(id, text, level) {
+        const el = $(id);
+        el.className = "badge" + (level ? " " + level : "");
+        if (el.querySelector(".dot")) {
+          el.innerHTML = `<span class="dot"></span>${escapeHtml(text)}`;
+        } else {
+          el.textContent = text;
+        }
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      async function apiRequest(method, path, bodyObj, cliCmd) {
+        const url = getBaseUrl() + path;
+        const opts = { method, headers: {} };
+        if (bodyObj !== undefined && bodyObj !== null) {
+          opts.headers["Content-Type"] = "application/json";
+          opts.body = JSON.stringify(bodyObj);
+        }
+        try {
+          const res = await fetch(url, opts);
+          const text = await res.text();
+          let data = null;
+          try { data = JSON.parse(text); } catch { data = text; }
+          if (!res.ok) {
+            const errMsg = (data && data.error) ? `[${data.error.code}] ${data.error.message}` : `HTTP ${res.status}`;
+            logLine(cliCmd, `ERROR (${res.status}): ${errMsg}`);
+            setDetailJson(data);
+            return { ok: false, status: res.status, data };
+          }
+          const summary = (data && typeof data === "object" && "state" in data)
+            ? `state=${data.state} inputReady=${Boolean(data.inputReady)}`
+            : `HTTP ${res.status} OK`;
+          logLine(cliCmd, summary);
+          if (data && typeof data === "object") {
+            if ("state" in data) updateStatusBadges(data);
+            if ("leftMotor" in data && "rightMotor" in data) updateRumbleUi(data.leftMotor, data.rightMotor, data);
+          }
+          return { ok: true, status: res.status, data };
+        } catch (err) {
+          logLine(cliCmd, `TRANSPORT_ERROR: ${err.message}`);
+          return { ok: false, status: 0, data: null };
+        }
+      }
+
+      function updateStatusBadges(st) {
+        const stateName = st.state || "unknown";
+        const ready = Boolean(st.inputReady);
+        const stateLevel = ready ? "ok" : (stateName === "advertising" || stateName === "le_connected" ? "warn" : (stateName === "error" ? "danger" : ""));
+        setBadge("badge-state", `state: ${stateName}`, stateLevel);
+        setBadge("badge-ready", `inputReady: ${ready}`, ready ? "ok" : "warn");
+        if ("pairingLtkReady" in st) {
+          setBadge("badge-ltk", `pairingLtkReady: ${Boolean(st.pairingLtkReady)}`, st.pairingLtkReady ? "ok" : "");
+        }
+        if ("peerAddress" in st) {
+          setBadge("badge-peer", `peer: ${st.peerAddress || "-"}`, "");
+        }
+        const ct = st.connectionTiming || {};
+        const interval = ct.actualIntervalMs ?? st.actualIntervalMs ?? null;
+        if (interval !== null && interval !== undefined) {
+          setBadge("badge-interval", `interval: ${interval} ms`, interval <= 7.5 ? "ok" : "");
+        } else {
+          setBadge("badge-interval", "interval: -", "");
+        }
+        if (st.inputLease && typeof st.inputLease === "object") {
+          const lease = st.inputLease;
+          const text = lease.active
+            ? `lease: ${lease.remainingMs ?? 0}/${lease.durationMs ?? 0}ms (${lease.source || ""})`
+            : `lease: idle (exp=${lease.expirationCount ?? 0})`;
+          setBadge("badge-lease", text, lease.active ? "warn" : "");
+        }
+        if (st.rumble && typeof st.rumble === "object") {
+          updateRumbleUi(st.rumble.leftMotor || 0, st.rumble.rightMotor || 0, st.rumble);
+        }
+      }
+
+      function updateRumbleUi(left, right, meta) {
+        const l = Math.max(0, Math.min(1, Number(left) || 0));
+        const r = Math.max(0, Math.min(1, Number(right) || 0));
+        $("rumble-l-bar").style.width = `${(l * 100).toFixed(1)}%`;
+        $("rumble-r-bar").style.width = `${(r * 100).toFixed(1)}%`;
+        $("rumble-l-val").textContent = l.toFixed(2);
+        $("rumble-r-val").textContent = r.toFixed(2);
+        if (meta) {
+          $("rumble-meta").textContent =
+            `seq: ${meta.sequence ?? "-"} | epoch: ${meta.epoch ?? "-"} | overflow: ${meta.overflowCount ?? 0}`;
+        }
+        maybeSyncGamepadRumble(l, r);
+      }
+
+      function maybeSyncGamepadRumble(left, right) {
+        if (!$("gp-rumble-sync").checked) return;
+        const gp = getSelectedGamepad();
+        if (!gp || !gp.vibrationActuator || typeof gp.vibrationActuator.playEffect !== "function") return;
+        const now = performance.now();
+        if (now - state.rumbleSyncLastAt < 35 && (left > 0 || right > 0)) return;
+        state.rumbleSyncLastAt = now;
+        try {
+          gp.vibrationActuator.playEffect("dual-rumble", {
+            startDelay: 0,
+            duration: 80,
+            weakMagnitude: right,
+            strongMagnitude: left,
+          }).catch(() => {});
+        } catch {
+          // Ignore unsupported actuator errors.
+        }
+      }
+
+      function connectEventsWs() {
+        if (state.eventsReconnectTimer) {
+          clearTimeout(state.eventsReconnectTimer);
+          state.eventsReconnectTimer = null;
+        }
+        if (state.eventsWs) {
+          const prev = state.eventsWs;
+          state.eventsWs = null;
+          prev.onopen = prev.onmessage = prev.onclose = prev.onerror = null;
+          try { prev.close(); } catch {}
+        }
+        const url = toWsUrl("/ws/v1/events?topics=state,rumble");
+        try {
+          const ws = new WebSocket(url);
+          state.eventsWs = ws;
+          setBadge("badge-ws-events", "Events WS: connecting...", "warn");
+          ws.onopen = () => {
+            if (state.eventsWs !== ws) return;
+            setBadge("badge-ws-events", "Events WS: connected", "ok");
+            refreshStatusSilent();
+          };
+          ws.onmessage = (ev) => {
+            if (state.eventsWs !== ws) return;
+            try {
+              const msg = JSON.parse(ev.data);
+              if (msg.type === "state") {
+                updateStatusBadges(msg);
+              } else if (msg.type === "rumble" && Array.isArray(msg.events) && msg.events.length > 0) {
+                const last = msg.events[msg.events.length - 1];
+                updateRumbleUi(last.leftMotor, last.rightMotor, {
+                  sequence: last.sequence,
+                  epoch: msg.epoch,
+                  overflowCount: msg.overflowCount,
+                });
+              }
+            } catch {}
+          };
+          ws.onclose = () => {
+            if (state.eventsWs !== ws) return;
+            state.eventsWs = null;
+            setBadge("badge-ws-events", "Events WS: disconnected", "danger");
+            state.eventsReconnectTimer = setTimeout(connectEventsWs, 2000);
+          };
+          ws.onerror = () => {
+            if (state.eventsWs !== ws) return;
+            setBadge("badge-ws-events", "Events WS: error", "danger");
+          };
+        } catch {
+          setBadge("badge-ws-events", "Events WS: failed", "danger");
+          state.eventsReconnectTimer = setTimeout(connectEventsWs, 3000);
+        }
+      }
+
+      async function refreshStatusSilent() {
+        try {
+          const res = await fetch(getBaseUrl() + "/api/v1/status");
+          if (res.ok) {
+            const data = await res.json();
+            updateStatusBadges(data);
+          }
+        } catch {}
+      }
+
+      // ---- CLI Buttons ----
+      function bindCliButtons() {
+        $("btn-reconnect-ws").addEventListener("click", () => {
+          connectEventsWs();
+          if (state.bridgeEnabled) openInputWs();
+          refreshStatusSilent();
+        });
+        $("btn-health").addEventListener("click", async () => {
+          const r = await apiRequest("GET", "/api/v1/health", null, "curl GET /api/v1/health");
+          if (r.data) setDetailJson(r.data);
+        });
+        $("btn-status").addEventListener("click", async () => {
+          const r = await apiRequest("GET", "/api/v1/status", null, "switch2con status --json");
+          if (r.data) setDetailJson(r.data);
+        });
+        $("btn-diagnostics").addEventListener("click", async () => {
+          const r = await apiRequest("GET", "/api/v1/diagnostics", null, "switch2con diagnostics --json");
+          if (r.data) setDetailJson(r.data);
+        });
+        $("btn-rumble-get").addEventListener("click", async () => {
+          const r = await apiRequest("GET", "/api/v1/rumble", null, "switch2con rumble --json");
+          if (r.data) setDetailJson(r.data);
+        });
+        $("btn-input-get").addEventListener("click", async () => {
+          const r = await apiRequest("GET", "/api/v1/input", null, "curl GET /api/v1/input");
+          if (r.data) setDetailJson(r.data);
+        });
+        $("btn-pair").addEventListener("click", async () => {
+          const wait = $("cli-wait").checked;
+          const timeoutSec = Math.max(1, Number($("cli-timeout").value) || 30);
+          const cmd = `switch2con --timeout ${timeoutSec} pair${wait ? " --wait" : ""}`;
+          const r = await apiRequest("POST", "/api/v1/pair", {
+            waitForReady: wait,
+            timeoutMs: timeoutSec * 1000,
+          }, cmd);
+          if (r.data) setDetailJson(r.data);
+        });
+        $("btn-connect").addEventListener("click", async () => {
+          const wait = $("cli-wait").checked;
+          const wake = $("cli-wake").checked;
+          const wakeDelayMs = Math.max(0, Number($("cli-wake-delay").value) || 0);
+          const timeoutSec = Math.max(1, Number($("cli-timeout").value) || 30);
+          const cmd = `switch2con --timeout ${timeoutSec} connect${wake ? ` --wake --wake-delay-ms ${wakeDelayMs}` : ""}${wait ? " --wait" : ""}`;
+          const r = await apiRequest("POST", "/api/v1/connect", {
+            allowPairing: false,
+            wakeConsole: wake,
+            wakeDelayMs,
+            waitForReady: wait,
+            timeoutMs: timeoutSec * 1000,
+          }, cmd);
+          if (r.data) setDetailJson(r.data);
+        });
+        $("btn-wake").addEventListener("click", async () => {
+          const wait = $("cli-wait").checked;
+          const timeoutSec = Math.max(1, Number($("cli-timeout").value) || 30);
+          const cmd = `switch2con --timeout ${timeoutSec} wake${wait ? " --wait" : ""}`;
+          const r = await apiRequest("POST", "/api/v1/wake", {
+            waitForReady: wait,
+            timeoutMs: timeoutSec * 1000,
+          }, cmd);
+          if (r.data) setDetailJson(r.data);
+        });
+        $("btn-disconnect").addEventListener("click", async () => {
+          const r = await apiRequest("POST", "/api/v1/disconnect", {}, "switch2con disconnect");
+          if (r.data) setDetailJson(r.data);
+        });
+        $("btn-unpair").addEventListener("click", async () => {
+          const r = await apiRequest("POST", "/api/v1/unpair", {}, "switch2con unpair");
+          if (r.data) setDetailJson(r.data);
+        });
+        const sendNeutral = async () => {
+          const r = await apiRequest("POST", "/api/v1/input/neutral", {}, "switch2con neutral");
+          if (r.data) setDetailJson(r.data);
+        };
+        $("btn-neutral").addEventListener("click", sendNeutral);
+        $("btn-neutral-top").addEventListener("click", sendNeutral);
+        $("btn-shutdown").addEventListener("click", async () => {
+          if (!window.confirm("Shut down the resident switch2con server?")) return;
+          const r = await apiRequest("POST", "/api/v1/shutdown", {}, "switch2con shutdown");
+          if (r.data) setDetailJson(r.data);
+        });
+        $("btn-clear-log").addEventListener("click", () => {
+          $("cli-log").textContent = "";
+        });
+      }
+
+      // ---- Manual press / stick ----
+      function getOptionalLeaseMs(inputId, durationMs) {
+        const raw = $(inputId).value.trim();
+        if (raw !== "") {
+          const val = Number(raw);
+          if (Number.isInteger(val) && val >= 50 && val <= 600) return val;
+        }
+        if (durationMs >= 50 && durationMs <= 500) {
+          return Math.min(600, durationMs + 100);
+        }
+        return undefined;
+      }
+
+      async function sendPressSequence(buttonNames) {
+        if (!buttonNames.length) return;
+        const mySeq = ++state.manualInputSeq;
+        const durationMs = Math.max(0, Number($("press-ms").value) || 0);
+        const leaseMs = getOptionalLeaseMs("press-lease-ms", durationMs);
+        const buttons = {};
+        for (const name of buttonNames) buttons[name] = true;
+        const payload = { buttons, source: "web-gui" };
+        if (leaseMs !== undefined) payload.leaseMs = leaseMs;
+
+        const cliArgs = buttonNames.map((n) => n.toLowerCase()).join(" ");
+        const cliCmd = `switch2con press ${cliArgs} --ms ${durationMs}` + (leaseMs ? ` --lease-ms ${leaseMs}` : "");
+        const res = await apiRequest("POST", "/api/v1/input", payload, cliCmd);
+        if (!res.ok) return;
+        if (durationMs > 0) {
+          await new Promise((r) => setTimeout(r, durationMs));
+        }
+        if (mySeq !== state.manualInputSeq) return;
+        try {
+          await fetch(getBaseUrl() + "/api/v1/input/neutral", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: "{}",
+          });
+        } catch {}
+      }
+
+      function buildManualButtons() {
+        const container = $("manual-buttons-container");
+        container.innerHTML = "";
+        for (const grp of BUTTON_GROUPS) {
+          const box = document.createElement("div");
+          box.className = "btn-group";
+          const title = document.createElement("div");
+          title.className = "btn-group-title";
+          title.textContent = grp.title;
+          box.appendChild(title);
+
+          const grid = document.createElement("div");
+          grid.className = "btn-grid";
+          for (const btnName of grp.buttons) {
+            const wrap = document.createElement("div");
+            wrap.style.display = "inline-flex";
+            wrap.style.alignItems = "center";
+            wrap.style.gap = "3px";
+
+            const chk = document.createElement("input");
+            chk.type = "checkbox";
+            chk.title = `Add ${btnName} to combo selection`;
+            chk.addEventListener("change", () => {
+              if (chk.checked) state.comboSelection.add(btnName);
+              else state.comboSelection.delete(btnName);
+              updateComboSummary();
+            });
+
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "pad-btn";
+            btn.textContent = btnName;
+            btn.dataset.btn = btnName;
+
+            let holding = false;
+            let holdTimer = null;
+            btn.addEventListener("pointerdown", async () => {
+              if ($("manual-mode").value !== "hold") return;
+              holding = true;
+              state.manualInputSeq++;
+              btn.classList.add("active-btn");
+              const sendHold = () => apiRequest("POST", "/api/v1/input", {
+                buttons: { [btnName]: true },
+                leaseMs: 600,
+                source: "web-gui-hold",
+              }, `hold ${btnName} ON`);
+              if (holdTimer) clearInterval(holdTimer);
+              holdTimer = setInterval(() => {
+                if (holding) sendHold();
+              }, 250);
+              await sendHold();
+            });
+            const releaseHold = async () => {
+              if (!holding) return;
+              holding = false;
+              if (holdTimer) {
+                clearInterval(holdTimer);
+                holdTimer = null;
+              }
+              btn.classList.remove("active-btn");
+              await apiRequest("POST", "/api/v1/input/neutral", {}, `hold ${btnName} OFF (neutral)`);
+            };
+            btn.addEventListener("pointerup", releaseHold);
+            btn.addEventListener("pointerleave", releaseHold);
+            btn.addEventListener("pointercancel", releaseHold);
+
+            btn.addEventListener("click", () => {
+              if ($("manual-mode").value === "press") {
+                sendPressSequence([btnName]);
+              }
+            });
+
+            wrap.appendChild(chk);
+            wrap.appendChild(btn);
+            grid.appendChild(wrap);
+          }
+          box.appendChild(grid);
+          container.appendChild(box);
+        }
+
+        $("btn-combo-press").addEventListener("click", () => {
+          sendPressSequence(Array.from(state.comboSelection));
+        });
+        $("btn-combo-clear").addEventListener("click", () => {
+          state.comboSelection.clear();
+          container.querySelectorAll('input[type="checkbox"]').forEach((c) => { c.checked = false; });
+          updateComboSummary();
+        });
+      }
+
+      function updateComboSummary() {
+        const list = Array.from(state.comboSelection);
+        $("combo-summary").textContent = list.length ? list.join(" + ") : "None";
+      }
+
+      function setStickKnob(knobId, x, y) {
+        const knob = $(knobId);
+        // x: -100..100 (left..right), y: -100..100 (down..up) -> CSS top is inverted
+        const px = 50 + (x / 100) * 38;
+        const py = 50 - (y / 100) * 38;
+        knob.style.left = `${px}%`;
+        knob.style.top = `${py}%`;
+      }
+
+      function bindManualSticks() {
+        const setupPad = (side, padId, knobId, xId, yId, msId, sendBtnId, centerBtnId) => {
+          const pad = $(padId);
+          const xInput = $(xId);
+          const yInput = $(yId);
+
+          const syncFromInputs = () => {
+            const x = clampInt(xInput.value, -100, 100);
+            const y = clampInt(yInput.value, -100, 100);
+            xInput.value = x;
+            yInput.value = y;
+            setStickKnob(knobId, x, y);
+          };
+          xInput.addEventListener("input", syncFromInputs);
+          yInput.addEventListener("input", syncFromInputs);
+
+          let dragging = false;
+          const updateFromPointer = (ev) => {
+            const rect = pad.getBoundingClientRect();
+            const nx = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
+            const ny = ((ev.clientY - rect.top) / rect.height) * 2 - 1;
+            const mag = Math.hypot(nx, ny);
+            const clampedX = mag > 1 ? nx / mag : nx;
+            const clampedY = mag > 1 ? ny / mag : ny;
+            xInput.value = clampInt(Math.round(clampedX * 100), -100, 100);
+            yInput.value = clampInt(Math.round(-clampedY * 100), -100, 100);
+            syncFromInputs();
+          };
+          pad.addEventListener("pointerdown", (ev) => {
+            dragging = true;
+            pad.setPointerCapture(ev.pointerId);
+            updateFromPointer(ev);
+          });
+          pad.addEventListener("pointermove", (ev) => {
+            if (dragging) updateFromPointer(ev);
+          });
+          pad.addEventListener("pointerup", () => { dragging = false; });
+          pad.addEventListener("pointercancel", () => { dragging = false; });
+
+          $(centerBtnId).addEventListener("click", () => {
+            xInput.value = 0;
+            yInput.value = 0;
+            syncFromInputs();
+          });
+
+          $(sendBtnId).addEventListener("click", () => sendManualStick(side, xInput.value, yInput.value, $(msId).value));
+        };
+
+        setupPad("left", "manual-l-pad", "manual-l-knob", "manual-lx", "manual-ly", "stick-l-ms", "btn-send-l-stick", "btn-l-center");
+        setupPad("right", "manual-r-pad", "manual-r-knob", "manual-rx", "manual-ry", "stick-r-ms", "btn-send-r-stick", "btn-r-center");
+
+        document.querySelectorAll("[data-preset]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const [side, sx, sy] = btn.dataset.preset.split(":");
+            const x = Number(sx);
+            const y = Number(sy);
+            if (side === "left") {
+              $("manual-lx").value = x;
+              $("manual-ly").value = y;
+              setStickKnob("manual-l-knob", x, y);
+              sendManualStick("left", x, y, $("stick-l-ms").value);
+            } else {
+              $("manual-rx").value = x;
+              $("manual-ry").value = y;
+              setStickKnob("manual-r-knob", x, y);
+              sendManualStick("right", x, y, $("stick-r-ms").value);
+            }
+          });
+        });
+      }
+
+      async function sendManualStick(side, rawX, rawY, rawMs) {
+        const mySeq = ++state.manualInputSeq;
+        const x = clampInt(rawX, -100, 100);
+        const y = clampInt(rawY, -100, 100);
+        const durationMs = Math.max(0, Number(rawMs) || 0);
+        const key = side === "left" ? "leftStick" : "rightStick";
+        const payload = { [key]: { x, y }, source: "web-gui" };
+        if (durationMs >= 50 && durationMs <= 500) {
+          payload.leaseMs = Math.min(600, durationMs + 100);
+        }
+        const cmd = `switch2con stick ${side} ${x} ${y} --ms ${durationMs}`;
+        const res = await apiRequest("POST", "/api/v1/input", payload, cmd);
+        if (!res.ok) return;
+        if (durationMs > 0) {
+          await new Promise((r) => setTimeout(r, durationMs));
+        }
+        if (mySeq !== state.manualInputSeq) return;
+        try {
+          await fetch(getBaseUrl() + "/api/v1/input/neutral", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: "{}",
+          });
+        } catch {}
+      }
+
+      function clampInt(val, min, max) {
+        const n = Math.round(Number(val) || 0);
+        return Math.max(min, Math.min(max, n));
+      }
+
+      // ---- Gamepad Enumeration & Bridge ----
+      function readGamepadsSafe() {
+        if (!navigator.getGamepads) return [];
+        const raw = navigator.getGamepads();
+        const list = [];
+        for (let i = 0; i < raw.length; i++) {
+          if (raw[i] && raw[i].connected) {
+            list.push(raw[i]);
+          }
+        }
+        return list;
+      }
+
+      function refreshGamepadDropdown(preferIndex) {
+        const select = $("gamepad-select");
+        const pads = readGamepadsSafe();
+        const sig = pads.map((gp) => `${gp.index}:${gp.id}:${gp.mapping || ""}`).join("|");
+        if ((preferIndex === undefined || preferIndex === null) && sig === state.lastGamepadSignature) {
+          return;
+        }
+        state.lastGamepadSignature = sig;
+        const prev = preferIndex !== undefined && preferIndex !== null
+          ? String(preferIndex)
+          : select.value;
+
+        select.innerHTML = "";
+        if (pads.length === 0) {
+          const opt = document.createElement("option");
+          opt.value = "";
+          opt.textContent = "(No gamepad detected - press any button)";
+          select.appendChild(opt);
+          state.selectedGamepadIndex = null;
+          return;
+        }
+
+        let matched = false;
+        for (const gp of pads) {
+          const opt = document.createElement("option");
+          opt.value = String(gp.index);
+          const mapTag = gp.mapping || "non-standard";
+          opt.textContent = `[#${gp.index}] ${gp.id} (${mapTag})`;
+          if (String(gp.index) === prev) {
+            opt.selected = true;
+            matched = true;
+          }
+          select.appendChild(opt);
+        }
+        if (!matched) {
+          select.selectedIndex = 0;
+        }
+        state.selectedGamepadIndex = select.value === "" ? null : Number(select.value);
+      }
+
+      function getSelectedGamepad() {
+        if (state.selectedGamepadIndex === null) return null;
+        const raw = navigator.getGamepads ? navigator.getGamepads() : [];
+        const gp = raw[state.selectedGamepadIndex];
+        return (gp && gp.connected) ? gp : null;
+      }
+
+      function applyDeadzoneAxis(rawVal, deadzoneRatio) {
+        const v = Number(rawVal) || 0;
+        if (Math.abs(v) < deadzoneRatio) return 0;
+        const scaled = (v - Math.sign(v) * deadzoneRatio) / (1 - deadzoneRatio);
+        return clampInt(scaled * 100, -100, 100);
+      }
+
+      function isBtnPressed(gp, index, threshold = 0.25) {
+        if (!gp.buttons || index >= gp.buttons.length) return false;
+        const b = gp.buttons[index];
+        return Boolean(b.pressed || (typeof b.value === "number" && b.value > threshold));
+      }
+
+      function mapGamepadToSwitchInput(gp) {
+        const mode = $("gp-mapping-mode").value;
+        const dz = (Number($("gp-deadzone").value) || 0) / 100;
+
+        const buttons = {};
+        if (mode === "physical") {
+          if (isBtnPressed(gp, 0)) buttons.B = true;
+          if (isBtnPressed(gp, 1)) buttons.A = true;
+          if (isBtnPressed(gp, 2)) buttons.Y = true;
+          if (isBtnPressed(gp, 3)) buttons.X = true;
+        } else {
+          if (isBtnPressed(gp, 0)) buttons.A = true;
+          if (isBtnPressed(gp, 1)) buttons.B = true;
+          if (isBtnPressed(gp, 2)) buttons.X = true;
+          if (isBtnPressed(gp, 3)) buttons.Y = true;
+        }
+
+        if (isBtnPressed(gp, 4)) buttons.L = true;
+        if (isBtnPressed(gp, 5)) buttons.R = true;
+        if (isBtnPressed(gp, 6)) buttons.ZL = true;
+        if (isBtnPressed(gp, 7)) buttons.ZR = true;
+        if (isBtnPressed(gp, 8)) buttons.MINUS = true;
+        if (isBtnPressed(gp, 9)) buttons.PLUS = true;
+        if (isBtnPressed(gp, 10)) buttons.L_STICK_PRESS = true;
+        if (isBtnPressed(gp, 11)) buttons.R_STICK_PRESS = true;
+        if (isBtnPressed(gp, 12)) buttons.DPAD_UP = true;
+        if (isBtnPressed(gp, 13)) buttons.DPAD_DOWN = true;
+        if (isBtnPressed(gp, 14)) buttons.DPAD_LEFT = true;
+        if (isBtnPressed(gp, 15)) buttons.DPAD_RIGHT = true;
+        if (isBtnPressed(gp, 16)) buttons.HOME = true;
+        if (isBtnPressed(gp, 17)) buttons.CAPTURE = true;
+
+        const axes = gp.axes || [];
+        const lx = applyDeadzoneAxis(axes[0] ?? 0, dz);
+        const ly = applyDeadzoneAxis(-(axes[1] ?? 0), dz);
+        const rx = applyDeadzoneAxis(axes[2] ?? 0, dz);
+        const ry = applyDeadzoneAxis(-(axes[3] ?? 0), dz);
+
+        const neutral = Object.keys(buttons).length === 0 && lx === 0 && ly === 0 && rx === 0 && ry === 0;
+        return {
+          buttons,
+          leftStick: { x: lx, y: ly },
+          rightStick: { x: rx, y: ry },
+          neutral,
+        };
+      }
+
+      function renderGamepadPreview(mapped) {
+        if (!mapped) {
+          setStickKnob("gp-l-knob", 0, 0);
+          setStickKnob("gp-r-knob", 0, 0);
+          $("gp-l-coords").textContent = "L: (0, 0)";
+          $("gp-r-coords").textContent = "R: (0, 0)";
+          $("gp-active-buttons").innerHTML = '<span class="hint">No gamepad selected</span>';
+          return;
+        }
+        setStickKnob("gp-l-knob", mapped.leftStick.x, mapped.leftStick.y);
+        setStickKnob("gp-r-knob", mapped.rightStick.x, mapped.rightStick.y);
+        $("gp-l-coords").textContent = `L: (${mapped.leftStick.x}, ${mapped.leftStick.y})`;
+        $("gp-r-coords").textContent = `R: (${mapped.rightStick.x}, ${mapped.rightStick.y})`;
+
+        const names = Object.keys(mapped.buttons);
+        const box = $("gp-active-buttons");
+        if (names.length === 0) {
+          box.innerHTML = '<span class="hint">None</span>';
+        } else {
+          box.innerHTML = names.map((n) => `<span class="pill">${escapeHtml(n)}</span>`).join("");
+        }
+      }
+
+      function buildNeutralWsPayload() {
+        return JSON.stringify({
+          type: "input",
+          seq: ++state.bridgeSeq,
+          source: "web-gui-gamepad",
+          buttons: {},
+          leftStick: { x: 0, y: 0 },
+          rightStick: { x: 0, y: 0 },
+        });
+      }
+
+      function openInputWs() {
+        if (state.inputReconnectTimer) {
+          clearTimeout(state.inputReconnectTimer);
+          state.inputReconnectTimer = null;
+        }
+        closeInputWs(false);
+        const url = toWsUrl("/ws/v1/input?neutralOnClose=true&source=web-gui-gamepad");
+        const ws = new WebSocket(url);
+        state.inputWs = ws;
+        setBadge("badge-ws-input", "Input WS: connecting...", "warn");
+        ws.onopen = () => {
+          if (state.inputWs !== ws) return;
+          setBadge("badge-ws-input", "Input WS: connected", "ok");
+          state.lastSentKey = "";
+          state.lastSentAt = 0;
+        };
+        ws.onclose = () => {
+          if (state.inputWs !== ws) return;
+          state.inputWs = null;
+          setBadge("badge-ws-input", state.bridgeEnabled ? "Input WS: disconnected" : "Input WS: idle", state.bridgeEnabled ? "danger" : "");
+          if (state.bridgeEnabled) {
+            state.inputReconnectTimer = setTimeout(openInputWs, 2000);
+          }
+        };
+        ws.onerror = () => {
+          if (state.inputWs !== ws) return;
+          setBadge("badge-ws-input", "Input WS: error", "danger");
+        };
+      }
+
+      function closeInputWs(sendNeutralFirst) {
+        if (state.inputReconnectTimer) {
+          clearTimeout(state.inputReconnectTimer);
+          state.inputReconnectTimer = null;
+        }
+        const ws = state.inputWs;
+        state.inputWs = null;
+        if (!ws) {
+          setBadge("badge-ws-input", "Input WS: idle", "");
+          return;
+        }
+        ws.onopen = ws.onmessage = ws.onclose = ws.onerror = null;
+        if (sendNeutralFirst && ws.readyState === WebSocket.OPEN) {
+          try {
+            ws.send(buildNeutralWsPayload());
+          } catch {}
+        }
+        try { ws.close(); } catch {}
+        setBadge("badge-ws-input", "Input WS: idle", "");
+      }
+
+      function sendNeutralViaInputWs() {
+        if (state.inputWs && state.inputWs.readyState === WebSocket.OPEN) {
+          state.inputWs.send(buildNeutralWsPayload());
+          state.bridgeSendCount++;
+          state.lastSentKey = "NEUTRAL";
+          state.lastSentAt = performance.now();
+        }
+      }
+
+      function setBridgeEnabled(enabled) {
+        state.bridgeEnabled = enabled;
+        const btn = $("btn-toggle-bridge");
+        if (enabled) {
+          btn.textContent = "Bridge to Switch: ON";
+          btn.className = "danger";
+          state.lastSentKey = "";
+          openInputWs();
+          logLine("gamepad-bridge ON", "Started streaming gamepad input via WebSocket /ws/v1/input");
+        } else {
+          btn.textContent = "Bridge to Switch: OFF";
+          btn.className = "ok";
+          closeInputWs(true);
+          $("gp-bridge-stats").textContent = `Stopped (total sent: ${state.bridgeSendCount})`;
+          logLine("gamepad-bridge OFF", "Sent neutral input and stopped streaming");
+        }
+      }
+
+      function gamepadTick() {
+        const gp = getSelectedGamepad();
+        const mapped = gp ? mapGamepadToSwitchInput(gp) : null;
+        renderGamepadPreview(mapped);
+
+        if (!state.bridgeEnabled) return;
+
+        if (!gp || !mapped) {
+          if (state.lastSentKey !== "NEUTRAL" && state.lastSentKey !== "") {
+            sendNeutralViaInputWs();
+          }
+          $("gp-bridge-stats").textContent = `Waiting: no gamepad connected (total sent: ${state.bridgeSendCount})`;
+          return;
+        }
+
+        if (!state.inputWs || state.inputWs.readyState !== WebSocket.OPEN) {
+          $("gp-bridge-stats").textContent = "Waiting: connecting Input WS...";
+          return;
+        }
+
+        const leaseMs = clampInt($("gp-lease-ms").value, 50, 600);
+        const keepaliveMs = Math.max(30, Math.floor(leaseMs / 2));
+
+        const key = mapped.neutral
+          ? "NEUTRAL"
+          : `${Object.keys(mapped.buttons).sort().join(",")}|${mapped.leftStick.x},${mapped.leftStick.y}|${mapped.rightStick.x},${mapped.rightStick.y}`;
+        const now = performance.now();
+        const changed = key !== state.lastSentKey;
+        const needKeepalive = !mapped.neutral && (now - state.lastSentAt >= keepaliveMs);
+
+        if (changed || needKeepalive) {
+          const msg = {
+            type: "input",
+            seq: ++state.bridgeSeq,
+            ack: false,
+            source: "web-gui-gamepad",
+            buttons: mapped.buttons,
+            leftStick: mapped.leftStick,
+            rightStick: mapped.rightStick,
+          };
+          if (!mapped.neutral) {
+            msg.leaseMs = leaseMs;
+          }
+          state.inputWs.send(JSON.stringify(msg));
+          state.lastSentKey = key;
+          state.lastSentAt = now;
+          state.bridgeSendCount++;
+        }
+
+        $("gp-bridge-stats").textContent =
+          `Streaming [#${gp.index}] | lease=${leaseMs}ms | sent: ${state.bridgeSendCount}`;
+      }
+
+      function bindGamepadControls() {
+        window.addEventListener("gamepadconnected", (ev) => {
+          const idx = ev.gamepad ? ev.gamepad.index : null;
+          const prefer = state.selectedGamepadIndex === null ? idx : state.selectedGamepadIndex;
+          refreshGamepadDropdown(prefer);
+          logLine("gamepadconnected", `#${ev.gamepad.index} ${ev.gamepad.id}`);
+        });
+
+        window.addEventListener("gamepaddisconnected", (ev) => {
+          const disconnectedIdx = ev.gamepad ? ev.gamepad.index : null;
+          if (state.bridgeEnabled && disconnectedIdx === state.selectedGamepadIndex) {
+            sendNeutralViaInputWs();
+          }
+          refreshGamepadDropdown();
+          logLine("gamepaddisconnected", `#${ev.gamepad.index} ${ev.gamepad.id}`);
+        });
+
+        $("gamepad-select").addEventListener("change", () => {
+          const val = $("gamepad-select").value;
+          state.selectedGamepadIndex = val === "" ? null : Number(val);
+          if (state.bridgeEnabled) {
+            sendNeutralViaInputWs();
+          }
+        });
+
+        $("btn-rescan-gamepads").addEventListener("click", () => {
+          refreshGamepadDropdown();
+          const count = readGamepadsSafe().length;
+          logLine("rescan-gamepads", `Detected ${count} gamepad(s)`);
+        });
+
+        $("gp-deadzone").addEventListener("input", () => {
+          $("gp-deadzone-val").textContent = `${$("gp-deadzone").value}%`;
+        });
+
+        $("gp-lease-ms").addEventListener("change", () => {
+          $("gp-lease-ms").value = clampInt($("gp-lease-ms").value, 50, 600);
+        });
+
+        $("btn-toggle-bridge").addEventListener("click", () => {
+          setBridgeEnabled(!state.bridgeEnabled);
+        });
+
+        refreshGamepadDropdown();
+        setInterval(() => refreshGamepadDropdown(), 500);
+        state.bridgeTimer = setInterval(gamepadTick, 10);
+      }
+
+      // ---- Boot ----
+      initServerUrl();
+      bindCliButtons();
+      buildManualButtons();
+      bindManualSticks();
+      bindGamepadControls();
+      connectEventsWs();
+      refreshStatusSilent();
+      state.statusPollTimer = setInterval(refreshStatusSilent, 3000);
+    })();
+  </script>
+</body>
+</html>
