@@ -26,7 +26,7 @@ This document records real-hardware verification logs captured with `switch2con.
 | **Initial Pairing (`pair`)** | Pass | Pairing phase `1,624 ms` (`acl_in=36`, `acl_out=61`) -> `reason=0x13` handoff -> encrypted reconnection `2,070 ms` to `input_ready` |
 | **Connection Interval Transition** | Pass | Initial link at `interval_units=12` (`15.0 ms`) -> `conn_update status=0 interval_units=4` (`5.0 ms` / `200 Hz`); immediate subsequent reconnects start directly at `interval_units=4` |
 | **Wake-up (`0x81`) Reconnection** | Pass | Confirmed sleep wake (screen turned on): normal `0x00` `connect` timed out after `5 s`; `0x81` `wake --wait` reached `le_connected (interval_units=4)` in `1,990 ms` and `input_ready` in `+881 ms` (`2,905.81 ms` CLI total) |
-| **Input Streaming Throughput (at 5 ms Interval)** | Pass (`62.4 Hz` effective) | Idle baseline `acl_out=99` (`input_notifies=1`); timed `10.0 s` 200 Hz WebSocket stream (`2,000` frames) delivered `+624` GATT notifications (`62.4 Hz`, `+1,872` ACL packets = `3.0` ACL pkt/notify, `stackErrorCount=0`) |
+| **Input Streaming Throughput (at 5 ms Interval)** | Pass (`184.4 Hz` 10 min soak; `62.4 Hz` pre-patch) | Before Realtek DLE ACL patch: `10 s` stream (`2,000` frames) delivered `+624` notifies (`62.4 Hz`, `3.0` ACL pkt/notify). After patch (`ENABLE_LE_LIMIT_ACL_FRAGMENT_BY_MAX_OCTETS` + `hci.c` Realtek override): `10 min` (`600 s`) `200 Hz` WS soak (`120,000` frames) delivered `+110,618` notifies (`184.4 Hz` avg, `181.4–186.8 Hz` per 30 s window, **`1.00` ACL pkt/notify**, `stackErrorCount=0`, `rumbleOverflowCount=0`, `0` disconnects) |
 | **Unpair & Clean Re-Pair (`unpair`)** | Pass | `ltk_removed` + `pairing_cleared` (`03:19:28`), followed by clean fresh pairing on subsequent reconnect (`03:19:35`–`03:19:37`) |
 
 ---
@@ -273,8 +273,9 @@ Confirmed with the Nintendo Switch 2 placed into sleep mode (screen off):
 | `03:12:27.057` | 19,396 | `4` | 52 | 120 | +21 | Startup wake + short input checks |
 | `03:19:25.289` | 7,873 | `4` | 58 | 159 | +60 | Input checks before console-initiated disconnect |
 | `03:19:28.139` | 2,584 | `12` | 52 | 99 | 0 | Idle connection prior to `unpair` |
-| `03:53:29.855` | 60,039 | `4` | 51 | 1,974 | +1,875 | 10 s 200 Hz WS benchmark (`input_notifies=626`; `+624` notifies in 10 s = `62.4 Hz`, `3.0` ACL pkt/notify) |
+| `03:53:29.855` | 60,039 | `4` | 51 | 1,974 | +1,875 | Pre-patch 10 s 200 Hz WS benchmark (`input_notifies=626`; `+624` notifies in 10 s = `62.4 Hz`, `3.0` ACL pkt/notify) |
 | `04:03:39.413` | 13,469 | `4` | 52 | 99 | 0 | Confirmed sleep-wake reconnect, idle baseline (`input_notifies=1`) |
+| `20:22:46.257` | 643,286 | `4` | 51 | 110,680 | +110,623 | Post-patch 10 min (`600 s`) 200 Hz WS soak (`input_notifies=110628`; `+110,618` notifies in `599.995 s` = `184.4 Hz`, `1.00` ACL pkt/notify, `stackErrorCount=0`) |
 
 > **Note on `inputNotifyCount` vs. `acl_out`:** `acl_out` logged on `hci_disconnected` counts HCI ACL packets (combining command responses, input notifications, and L2CAP fragmentation of 63-byte reports) and is therefore not a 1:1 count of GATT input notifications. Exact GATT notification counters are exposed via `inputNotifyCount` / `connectionInputNotifyCount` (`switch2con diagnostics` / `GET /api/v1/diagnostics`) and logged as `input_notifies` on `hci_disconnected` in newer builds.
 
@@ -331,6 +332,70 @@ node examples/node/benchmark_ws_input.mjs --duration 10 --hz 200
 [2026-12-19T03:53:29.855] V hci_disconnected status=0 reason=0x16 handle=24 connection_ms=60039 acl_in=51 acl_out=1974 input_notifies=626
 ```
 
+### 4.4 Post-Patch 10-Minute (600 s) 200 Hz WebSocket Input Soak (`input_notifies=110628`)
+
+Enabling `ENABLE_LE_LIMIT_ACL_FRAGMENT_BY_MAX_OCTETS` with the guarded Realtek (`0x005d`) DLE unfragmented ACL patch in `cmake/FetchDependencies.cmake` eliminates the `3x` HCI fragmentation (`27 + 27 + 16 B` → single `70 B` HCI ACL packet) while keeping `interval_units=4` (`5.0 ms`), LE 2M PHY (`tx_phy=2`, `rx_phy=2`), and DLE `251 B`.
+
+Reproduce with [`examples/node/benchmark_ws_input.mjs`](../../examples/node/benchmark_ws_input.mjs):
+
+```powershell
+node examples/node/benchmark_ws_input.mjs --duration 600 --hz 200 --sample-sec 30
+```
+
+| Metric | Value |
+| --- | --- |
+| Stream duration / WS frames sent | `599.995 s` / `120,000` frames (`200.0 Hz`) |
+| Client inter-send interval (`min` / `p50` / `p95` / `p99` / `max`) | `4.520` / `4.999` / `5.018` / `5.041` / `5.482 ms` |
+| `inputNotifyCount` (`connectionInputNotifyCount`) | `5 -> 110,623` (`+110,618` notifications) |
+| **Effective GATT notification rate** | **`184.4 Hz`** (`181.4–186.8 Hz` across all 30 s windows) |
+| `aclOutCount` (`connectionAclOutCount`) | `57 -> 110,675` (`+110,618` ACL packets) |
+| **HCI ACL packets per 63 B Input Report** | **`1.00`** (unfragmented DLE PDU over LE 2M PHY) |
+| `actualIntervalMs` / `actualIntervalUnits` / `fastIntervalOk` | `5.0 ms` / `4` / `true` (throughout all samples) |
+| `stackErrorCount` / `rumbleOverflowCount` / `aclRxStallCount` | `0` / `0` / `0` |
+| Post-soak console response (OBS visual check) | Pass (`press down` / `press up` immediately moved menu selection) |
+
+#### 30-Second Interval Trend
+
+| Elapsed (`s`) | `deltaNotifies` | `effectiveHz` | `aclPerNotify` | `intervalUnits` | `stackErrorCount` |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 30.00 | 5,530 | 184.3 | 1.00 | 4 | 0 |
+| 60.01 | 5,444 | 181.4 | 1.00 | 4 | 0 |
+| 90.01 | 5,472 | 182.4 | 1.00 | 4 | 0 |
+| 120.02 | 5,504 | 183.4 | 1.00 | 4 | 0 |
+| 150.02 | 5,489 | 182.9 | 1.00 | 4 | 0 |
+| 180.03 | 5,505 | 183.5 | 1.00 | 4 | 0 |
+| 210.03 | 5,549 | 184.9 | 1.00 | 4 | 0 |
+| 240.04 | 5,521 | 184.0 | 1.00 | 4 | 0 |
+| 270.04 | 5,504 | 183.4 | 1.00 | 4 | 0 |
+| 300.05 | 5,577 | 185.9 | 1.00 | 4 | 0 |
+| 330.05 | 5,529 | 184.3 | 1.00 | 4 | 0 |
+| 360.06 | 5,569 | 185.6 | 1.00 | 4 | 0 |
+| 390.06 | 5,576 | 185.8 | 1.00 | 4 | 0 |
+| 420.07 | 5,606 | 186.8 | 1.00 | 4 | 0 |
+| 450.07 | 5,591 | 186.3 | 1.00 | 4 | 0 |
+| 480.08 | 5,545 | 184.8 | 1.00 | 4 | 0 |
+| 510.08 | 5,537 | 184.5 | 1.00 | 4 | 0 |
+| 540.09 | 5,532 | 184.4 | 1.00 | 4 | 0 |
+| 570.09 | 5,538 | 184.6 | 1.00 | 4 | 0 |
+
+```text
+[2026-12-19T20:12:02.770] I btstack hci.c.3043: hci_read_buffer_size: ACL size module 1021 -> used 1021, count 6 / SCO size 255, count 12
+[2026-12-19T20:12:02.776] I btstack hci.c.3074: hci_le_read_buffer_size: acl size 27, acl count 8
+[2026-12-19T20:12:02.782] I btstack hci.c.3087: hci_le_read_maximum_data_length: tx octets 251, tx time 17040 us
+[2026-12-19T20:12:02.969] S state advertising -> le_connected
+[2026-12-19T20:12:02.969] V +0ms le_connected status=0 handle=24 peer=3C:A9:AB:XX:XX:XX interval_units=4
+[2026-12-19T20:12:03.032] V +60ms phy_update status=0 tx_phy=2 rx_phy=2
+[2026-12-19T20:12:03.043] V +71ms dle_change max_tx_octets=251 max_tx_time=2120 max_rx_octets=251 max_rx_time=2120
+[2026-12-19T20:12:03.715] V +745ms input_ready
+[2026-12-19T20:12:03.715] S state le_connected -> connected
+[2026-12-19T20:12:03.715] V +745ms first_input_notify
+[2026-12-19T20:12:11.075] V +8104ms first_user_input_notify
+[2026-12-19T20:22:46.245] S state connected -> paused
+[2026-12-19T20:22:46.245] V +643275ms session_paused
+[2026-12-19T20:22:46.257] V att_disconnected
+[2026-12-19T20:22:46.257] V hci_disconnected status=0 reason=0x16 handle=24 connection_ms=643286 acl_in=51 acl_out=110680 input_notifies=110628
+```
+
 ---
 
 ## 5. Additional Verified Operations (`unpair` & Re-Pair)
@@ -363,5 +428,5 @@ The following scenarios have not yet been captured in `btstack.log` / `diagnosti
 - **HD Rumble 2 reception**: Capturing `switch2con rumble --watch` output (`sequence`, `leftMotor`, `rightMotor`) and `diagnostics` `rumbleSequence` / `rumbleOverflowCount` during in-game rumble.
 - **30-byte live IMU (`0x1E`)**: Verifying gyro/accelerometer input acceptance in a motion-enabled game.
 - **`15 ms -> 5 ms` transition vs. `first_user_input_notify` timing**: Comparing `conn_update interval_units=4` against `first_input_notify` / `first_user_input_notify` timestamps when a connection starts at `interval_units=12`.
-- **Multi-minute idle & soak stability**: Holding an idle connection and an active connection for 10+ minutes while monitoring `aclRxStallCount` and disconnect behavior.
-- **Throughput optimization beyond `62.4 Hz`**: Investigating whether multiple HCI ACL packets can be transmitted per `5 ms` connection event (controller/host scheduling and notification pipelining) to raise effective input notification rate closer to `200 Hz` (`ENABLE_LE_DATA_LENGTH_EXTENSION` is already enabled in `src/core/btstack_config.h`, while the adapter reports a `27 B` LE ACL buffer).
+- **Multi-minute idle soak stability**: Active 10-minute 200 Hz soak is verified (`110,618` notifies, `0` disconnects/errors); a 10+ minute idle-only connection soak has not yet been logged separately.
+- **Closing the remaining ~184–194 → 200 Hz gap**: Investigating single-flight `input_send_requested` coalescing vs. pipelined notification callbacks if exact `200.0 Hz` zero-drop delivery is required.

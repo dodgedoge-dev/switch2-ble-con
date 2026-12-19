@@ -1978,6 +1978,17 @@ struct BtstackNs2Runtime::Impl {
             self->stats.fast_interval_ok = status == ERROR_CODE_SUCCESS && interval == 4;
           }
           self->record_event("conn_update status=" + std::to_string(status) + " interval_units=" + std::to_string(interval));
+        } else if (hci_event_le_meta_get_subevent_code(packet) == HCI_SUBEVENT_LE_DATA_LENGTH_CHANGE) {
+          self->record_event("dle_change max_tx_octets="
+              + std::to_string(hci_subevent_le_data_length_change_get_max_tx_octets(packet))
+              + " max_tx_time=" + std::to_string(hci_subevent_le_data_length_change_get_max_tx_time(packet))
+              + " max_rx_octets=" + std::to_string(hci_subevent_le_data_length_change_get_max_rx_octets(packet))
+              + " max_rx_time=" + std::to_string(hci_subevent_le_data_length_change_get_max_rx_time(packet)));
+        } else if (hci_event_le_meta_get_subevent_code(packet) == HCI_SUBEVENT_LE_PHY_UPDATE_COMPLETE) {
+          self->record_event("phy_update status="
+              + std::to_string(hci_subevent_le_phy_update_complete_get_status(packet))
+              + " tx_phy=" + std::to_string(hci_subevent_le_phy_update_complete_get_tx_phy(packet))
+              + " rx_phy=" + std::to_string(size >= 8 ? packet[7] : 0));
         } else if (hci_event_le_meta_get_subevent_code(packet) == HCI_SUBEVENT_LE_LONG_TERM_KEY_REQUEST) {
           const auto* random = hci_subevent_le_long_term_key_request_get_random_number(packet);
           const auto random_value = std::vector<std::uint8_t>(random, random + 8);

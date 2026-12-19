@@ -243,10 +243,15 @@ The target chipset (`0x8771` / RTL8761BU) requires firmware and config upload du
 | `rtl_bt/rtl8761bu_config.bin` | `rtl8761bu_config` | 6 B | `6C28A3F07C6A30ED208C4B64862A23F02B7D93543EA980EDD24DF16BAB45095F` |
 | `LICENCE.rtlwifi_firmware.txt` | `LICENCE.rtlwifi_firmware.txt` | - | `A61351665B4F264F6C631364F85B907D8F8F41F8B369533EF4021765F9F3B62E` |
 
-### 9.2 Upstream BTstack Patch
-At CMake configure time, the following control transfer length bug in `platform/windows/hci_transport_h2_winusb.c` is patched automatically:
-- Before: `setup_packet.Length = sizeof(size);`
-- After: `setup_packet.Length = (USHORT) size;`
+### 9.2 Upstream BTstack Patches
+At CMake configure time (`cmake/FetchDependencies.cmake`), the following upstream BTstack patches are applied automatically:
+
+1. **WinUSB control transfer length** (`platform/windows/hci_transport_h2_winusb.c`):
+   - Before: `setup_packet.Length = sizeof(size);`
+   - After: `setup_packet.Length = (USHORT) size;`
+2. **Realtek DLE unfragmented LE ACL TX** (`src/hci.c`, with `ENABLE_LE_LIMIT_ACL_FRAGMENT_BY_MAX_OCTETS` enabled in `src/core/btstack_config.h`):
+   - Realtek RTL8761BU (`manufacturer == 0x005d`) reports a legacy `27 B` value in `HCI_LE_Read_Buffer_Size`, yet negotiates `251 B` LE Data Length Extension (`HCI_SUBEVENT_LE_DATA_LENGTH_CHANGE`) and accepts unfragmented `70 B` ATT+L2CAP PDUs (63-byte Input Reports) within its `acl_data_packet_length` (`1,021 B`).
+   - Allowing `max_acl_data_packet_length = connection->le_max_tx_octets` under that guarded condition reduces each 63-byte notification from `3` HCI ACL fragments to `1`, raising sustained throughput at a `5 ms` connection interval from `~62 Hz` to `~184–194 Hz`.
 
 ### 9.3 Long-Running ACL RX Stall Detection
 To distinguish WinUSB ACL IN pipe stalls or adapter degradation after long idle periods, diagnostics track:

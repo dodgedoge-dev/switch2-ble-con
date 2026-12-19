@@ -8,7 +8,7 @@ This page tracks **real-hardware verification results** for `switch2-ble-con` ag
 
 | Device | Chipset | USB VID:PID | Driver / Transport | Pairing | 5 ms (`200 Hz`) Interval | Wake (`0x81`) Reconnect | Verified Date | Detailed Log |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| **TP-Link UB500** | Realtek RTL8761BU | `2357:0604` (`0x8771`) | Zadig WinUSB (`hci_transport_h2_winusb`) | Pass | Pass (`12 -> 4`, direct `4`) | Pass (sleep wake confirmed: `1.99 s` adv -> LE, `+881 ms` to `connected`, screen on) | `2026-12-19` | [tp-link-ub500-rtl8761bu.md](./verified/tp-link-ub500-rtl8761bu.md) |
+| **TP-Link UB500** | Realtek RTL8761BU | `2357:0604` (`0x8771`) | Zadig WinUSB (`hci_transport_h2_winusb`) | Pass | Pass (`12 -> 4`, direct `4`; `184.4 Hz` sustained 10 min, `1.0` ACL/notify) | Pass (sleep wake confirmed: `1.99 s` adv -> LE, `+881 ms` to `connected`, screen on) | `2026-12-19` | [tp-link-ub500-rtl8761bu.md](./verified/tp-link-ub500-rtl8761bu.md) |
 
 ---
 

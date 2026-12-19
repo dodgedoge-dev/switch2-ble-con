@@ -14,6 +14,7 @@ function printUsage() {
     "  --duration <sec>   Stream duration in seconds (default: 10)\n" +
     "  --hz <rate>        Target WebSocket send rate in Hz (default: 200)\n" +
     "  --lease-ms <ms>    Input Lease duration 50..600 ms (default: 200)\n" +
+    "  --sample-sec <sec> Sample diagnostics periodically every N seconds (default: 0)\n" +
     "  --source <name>    Source label for diagnostics (default: ws-benchmark)\n" +
     "  -h, --help         Show this help message"
   );
@@ -25,6 +26,7 @@ function parseArgs(argv) {
     durationSec: 10,
     hz: 200,
     leaseMs: 200,
+    sampleSec: 0,
     source: "ws-benchmark",
   };
 
@@ -51,6 +53,9 @@ function parseArgs(argv) {
       case "--lease-ms":
         opts.leaseMs = Number(next);
         break;
+      case "--sample-sec":
+        opts.sampleSec = Number(next);
+        break;
       case "--source":
         opts.source = next;
         break;
@@ -67,6 +72,9 @@ function parseArgs(argv) {
   }
   if (!Number.isInteger(opts.leaseMs) || opts.leaseMs < 50 || opts.leaseMs > 600) {
     throw new Error("--lease-ms must be an integer from 50 through 600.");
+  }
+  if (!Number.isFinite(opts.sampleSec) || opts.sampleSec < 0) {
+    throw new Error("--sample-sec must be a non-negative number.");
   }
   if (!opts.source) {
     throw new Error("--source must not be empty.");
@@ -112,15 +120,22 @@ function closeWebSocket(ws) {
   });
 }
 
+function percentile(sorted, p) {
+  if (!sorted.length) return 0;
+  const idx = Math.min(sorted.length - 1, Math.floor((p / 100) * sorted.length));
+  return Number(sorted[idx].toFixed(3));
+}
+
 async function waitUntil(targetMs) {
   for (;;) {
     const remaining = targetMs - performance.now();
     if (remaining <= 0) {
       return;
     }
-    if (remaining >= 2) {
-      await new Promise((resolve) => setTimeout(resolve, Math.floor(remaining) - 1));
+    if (remaining >= 20) {
+      await new Promise((resolve) => setTimeout(resolve, Math.floor(remaining) - 16));
     } else {
+      // Yield via setImmediate to avoid Windows 15.625 ms setTimeout quantization while keeping I/O responsive.
       await new Promise((resolve) => setImmediate(resolve));
     }
   }
@@ -154,6 +169,11 @@ async function main() {
   const startMs = performance.now();
   let streamEndMs = startMs;
   let framesSent = 0;
+  const sendTimes = new Float64Array(totalFrames);
+  const samples = [];
+  let prevSample = before;
+  let prevSampleTime = startMs;
+  let nextSampleAt = opts.sampleSec > 0 ? startMs + opts.sampleSec * 1000 : Infinity;
 
   try {
     for (let i = 0; i < totalFrames; i++) {
@@ -171,13 +191,43 @@ async function main() {
         leaseMs: opts.leaseMs,
         leftStick: { x: i % 2 === 0 ? 1 : -1, y: 0 },
       }));
+      const now = performance.now();
+      sendTimes[i] = now;
       framesSent++;
-      await waitUntil(startMs + (i + 1) * intervalMs);
+
+      if (now >= nextSampleAt) {
+        const snap = await getJson(serverUrl, "/api/v1/diagnostics");
+        const snapAt = performance.now();
+        const dtSec = (snapAt - prevSampleTime) / 1000;
+        const dNotifies = snap.inputNotifyCount - prevSample.inputNotifyCount;
+        const dAclOut = snap.aclOutCount - prevSample.aclOutCount;
+        samples.push({
+          tSec: Number(((snapAt - startMs) / 1000).toFixed(2)),
+          dtSec: Number(dtSec.toFixed(3)),
+          deltaNotifies: dNotifies,
+          effectiveHz: Number((dtSec > 0 ? dNotifies / dtSec : 0).toFixed(1)),
+          deltaAclOut: dAclOut,
+          aclPerNotify: Number((dNotifies > 0 ? dAclOut / dNotifies : 0).toFixed(2)),
+          inputReady: snap.inputReady,
+          intervalUnits: snap.actualIntervalUnits,
+          intervalMs: snap.actualIntervalMs,
+          fastIntervalOk: snap.fastIntervalOk,
+          stackErrorCount: snap.stackErrorCount,
+          rumbleOverflowCount: snap.rumbleOverflowCount,
+        });
+        prevSample = snap;
+        prevSampleTime = snapAt;
+        nextSampleAt = snapAt + opts.sampleSec * 1000;
+      }
+
+      if (i + 1 < totalFrames) {
+        await waitUntil(startMs + (i + 1) * intervalMs);
+      }
     }
     streamEndMs = performance.now();
 
     // Allow the final in-flight GATT notification to complete before sampling diagnostics.
-    await new Promise((resolve) => setTimeout(resolve, 25));
+    await waitUntil(streamEndMs + 30);
   } finally {
     if (streamEndMs === startMs) {
       streamEndMs = performance.now();
@@ -191,6 +241,12 @@ async function main() {
     await closeWebSocket(ws);
 
     if (after) {
+      const deltas = [];
+      for (let i = 1; i < framesSent; i++) {
+        deltas.push(sendTimes[i] - sendTimes[i - 1]);
+      }
+      deltas.sort((a, b) => a - b);
+
       const elapsedSec = (streamEndMs - startMs) / 1000;
       const deltaNotifies = after.inputNotifyCount - before.inputNotifyCount;
       const deltaAclOut = after.aclOutCount - before.aclOutCount;
@@ -204,6 +260,13 @@ async function main() {
         framesSent,
         elapsedSec: Number(elapsedSec.toFixed(3)),
         actualSendHz: Number((elapsedSec > 0 ? framesSent / elapsedSec : 0).toFixed(1)),
+        clientIntervalMs: {
+          min: Number((deltas[0] ?? 0).toFixed(3)),
+          p50: percentile(deltas, 50),
+          p95: percentile(deltas, 95),
+          p99: percentile(deltas, 99),
+          max: Number((deltas[deltas.length - 1] ?? 0).toFixed(3)),
+        },
         inputNotifyCountBefore: before.inputNotifyCount,
         inputNotifyCountAfter: after.inputNotifyCount,
         deltaInputNotifies: deltaNotifies,
@@ -216,8 +279,11 @@ async function main() {
         aclPerNotify: Number(aclPerNotify.toFixed(2)),
         actualIntervalMs: after.actualIntervalMs,
         actualIntervalUnits: after.actualIntervalUnits,
+        fastIntervalOk: after.fastIntervalOk,
+        inputReadyAfter: after.inputReady,
         stackErrorCount: after.stackErrorCount,
         rumbleOverflowCount: after.rumbleOverflowCount,
+        samples: samples.length ? samples : undefined,
       }, null, 2));
     }
   }

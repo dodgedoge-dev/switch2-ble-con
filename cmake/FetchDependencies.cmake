@@ -41,6 +41,39 @@ if (EXISTS "${_btstack_winusb_c}")
   endif()
 endif()
 
+# Patch BTstack LE ACL fragmentation so Realtek controllers (0x005d) reporting legacy 27-byte
+# LE Read Buffer Size can send unfragmented ACL packets up to negotiated DLE max_tx_octets
+# (within the controller's BR/EDR/shared acl_data_packet_length).
+set(_btstack_hci_c "${SWITCH2CON_BTSTACK_ROOT}/src/hci.c")
+if (EXISTS "${_btstack_hci_c}")
+  file(READ "${_btstack_hci_c}" _hci_orig)
+  set(_hci_frag_old "#ifdef ENABLE_LE_LIMIT_ACL_FRAGMENT_BY_MAX_OCTETS
+    if (hci_is_le_connection(connection) && (connection->le_max_tx_octets < max_acl_data_packet_length)){
+        max_acl_data_packet_length = connection->le_max_tx_octets;
+    }
+#endif")
+  set(_hci_frag_new "#ifdef ENABLE_LE_LIMIT_ACL_FRAGMENT_BY_MAX_OCTETS
+    if (hci_is_le_connection(connection)){
+        if (hci_stack->manufacturer == 0x005du
+            && hci_stack->le_data_packets_length == 27u
+            && connection->le_max_tx_octets > max_acl_data_packet_length
+            && connection->le_max_tx_octets <= hci_stack->acl_data_packet_length) {
+            max_acl_data_packet_length = connection->le_max_tx_octets;
+        } else if (connection->le_max_tx_octets < max_acl_data_packet_length){
+            max_acl_data_packet_length = connection->le_max_tx_octets;
+        }
+    }
+#endif")
+  string(REPLACE "${_hci_frag_old}" "${_hci_frag_new}" _hci_patched "${_hci_orig}")
+  if (NOT _hci_orig STREQUAL _hci_patched)
+    if (_btstack_fetched)
+      file(WRITE "${_btstack_hci_c}" "${_hci_patched}")
+    else()
+      message(WARNING "External SWITCH2CON_BTSTACK_ROOT (${_btstack_hci_c}) does not include the Realtek DLE LE ACL fragmentation patch.")
+    endif()
+  endif()
+endif()
+
 # 2. Standalone Asio
 FetchContent_Declare(
   asio
