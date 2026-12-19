@@ -260,7 +260,7 @@ Confirmed with the Nintendo Switch 2 placed into sleep mode (screen off):
 ### 4.1 Session Summary from `btstack.log`
 
 `switch2con` sends GATT Input Report notifications on demand (when controller state changes, input stream updates arrive, or lease expiration triggers neutral compensation), rather than flooding empty frames every 5 ms while idle. Consequently:
-- **Idle baseline** across all encrypted connections is **`acl_out=99`** (`acl_in=51..52`), regardless of connection duration (`2.6 s` to `31.7 s`).
+- **Idle baseline** across pre-patch encrypted connections (27 B fragmentation) is **`acl_out=99`** (`acl_in=51..52`), regardless of connection duration (`2.6 s` to `31.7 s`). After the Realtek DLE unfragmented LE ACL patch, command responses are also unfragmented, lowering the idle baseline to **`acl_out≈52`** (`57` after 5 initial/test input notifies).
 - **Active input sessions** add outbound notifications (`att_server_notify`) directly onto `acl_out` over the 5 ms (`interval_units=4`) link.
 
 | Log Timestamp (Disconnect) | `connection_ms` | Interval (`units`) | `acl_in` | `acl_out` | ACL Packets Above Idle Baseline (approx.) | Session Notes |
@@ -295,7 +295,7 @@ Confirmed with the Nintendo Switch 2 placed into sleep mode (screen off):
 [2026-12-19T01:42:06.900] V hci_disconnected status=0 reason=0x16 handle=24 connection_ms=80494 acl_in=57 acl_out=750
 ```
 
-### 4.3 Timed 10 s 200 Hz WebSocket Input Benchmark (`input_notifies=626`)
+### 4.3 Timed 10 s 200 Hz WebSocket Input Benchmark (Pre-Patch Baseline, `input_notifies=626`)
 
 Streaming `2,000` input frames over `WS /ws/v1/input?neutralOnClose=true` at `5.0 ms` (`200.0 Hz`) intervals for `10.0 s` while connected at `interval_units=4` (`5.0 ms`) yielded the following `GET /api/v1/diagnostics` delta:
 

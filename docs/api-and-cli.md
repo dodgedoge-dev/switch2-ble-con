@@ -222,8 +222,8 @@ Following `gamepad_input_lease_v1`, Input Lease prevents stuck inputs if a clien
 ### 3.3 Input Coalescing & Minimum Press Duration
 `switch2con` maintains a single pending input report buffer (`last_input_value`): while a BLE GATT notification is awaiting transmission (`att_server_request_to_send_notification`), newly submitted REST/WebSocket updates overwrite that pending state (latest-wins coalescing) instead of queuing every intermediate frame.
 
-- **Measured BLE send rate**: On the verified TP-Link UB500 + Switch 2 setup at a `5 ms` connection interval, streaming `2,000` WebSocket frames over `10.0 s` (`200 Hz`) delivered `624` GATT notifications (`62.4 Hz`, `~16.0 ms` per notification).
-- **Short-pulse caveat**: A button press followed by neutral (or another state) within `< ~16 ms` can be overwritten before transmission and never reach the console.
+- **Measured BLE send rate**: On the verified TP-Link UB500 + Switch 2 setup at a `5 ms` connection interval (LE 2M PHY + `251 B` DLE with the Realtek unfragmented LE ACL patch), streaming `120,000` WebSocket frames over `600 s` (`200 Hz`) delivered `110,618` GATT notifications (`184.4 Hz` avg, `~5.4 ms` per notification, `1.00` ACL pkt/notify; pre-patch was `62.4 Hz` / `~16.0 ms`).
+- **Short-pulse caveat**: A button press followed by neutral (or another state) within `< ~5–6 ms` (or `< ~16 ms` on controllers that fragment 63-byte reports at `27 B`) can be overwritten before transmission and never reach the console.
 - **Recommended press duration**: Hold discrete button presses for at least `30–50 ms` (or `50–100 ms` for reliable recognition in 60 fps games; `switch2con press` defaults to `100 ms`).
 
 ---

@@ -28,7 +28,7 @@ See the [Design Documentation (docs/README.md)](./docs/README.md) for details.
 
 ## Verified Hardware
 
-- **Verified:** **TP-Link UB500** (Realtek RTL8761BU, USB `2357:0604` / chipset `0x8771`) on Windows 10/11 (x64) with Zadig **WinUSB** against a Nintendo Switch 2 console (pairing, `5 ms` / `200 Hz` `interval_units=4` negotiation, `0x81` sleep-wake with screen-on confirmation, and timed `10 s` input streaming at `62.4 Hz` effective GATT notify / `3.0` ACL pkt per notify; HD Rumble 2 and live IMU logs pending). See [docs/verified-behavior.md](./docs/verified-behavior.md) and [docs/verified/tp-link-ub500-rtl8761bu.md](./docs/verified/tp-link-ub500-rtl8761bu.md).
+- **Verified:** **TP-Link UB500** (Realtek RTL8761BU, USB `2357:0604` / chipset `0x8771`) on Windows 10/11 (x64) with Zadig **WinUSB** against a Nintendo Switch 2 console (pairing, `5 ms` / `200 Hz` `interval_units=4` negotiation, `0x81` sleep-wake with screen-on confirmation, and `10-minute (600 s)` sustained input streaming at `184.4 Hz` effective GATT notify / `1.0` ACL pkt per notify over LE 2M PHY + `251 B` DLE, `0` errors, `0` disconnects; HD Rumble 2 and live IMU logs pending). See [docs/verified-behavior.md](./docs/verified-behavior.md) and [docs/verified/tp-link-ub500-rtl8761bu.md](./docs/verified/tp-link-ub500-rtl8761bu.md).
 - **Unverified:** **Other USB Bluetooth dongles and chipsets have not been verified yet.** Adapters whose firmware rejects the 5 ms (`interval_units=4`) connection interval or lacks LE 2M PHY support may fail to connect or maintain stability.
 
 ---
