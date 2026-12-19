@@ -217,7 +217,7 @@ async function main() {
         });
         prevSample = snap;
         prevSampleTime = snapAt;
-        nextSampleAt = snapAt + opts.sampleSec * 1000;
+        nextSampleAt = startMs + (samples.length + 1) * opts.sampleSec * 1000;
       }
 
       if (i + 1 < totalFrames) {
@@ -241,6 +241,26 @@ async function main() {
     await closeWebSocket(ws);
 
     if (after) {
+      if (opts.sampleSec > 0 && (streamEndMs - prevSampleTime) >= 500) {
+        const dtSec = (streamEndMs - prevSampleTime) / 1000;
+        const dNotifies = after.inputNotifyCount - prevSample.inputNotifyCount;
+        const dAclOut = after.aclOutCount - prevSample.aclOutCount;
+        samples.push({
+          tSec: Number(((streamEndMs - startMs) / 1000).toFixed(2)),
+          dtSec: Number(dtSec.toFixed(3)),
+          deltaNotifies: dNotifies,
+          effectiveHz: Number((dtSec > 0 ? dNotifies / dtSec : 0).toFixed(1)),
+          deltaAclOut: dAclOut,
+          aclPerNotify: Number((dNotifies > 0 ? dAclOut / dNotifies : 0).toFixed(2)),
+          inputReady: after.inputReady,
+          intervalUnits: after.actualIntervalUnits,
+          intervalMs: after.actualIntervalMs,
+          fastIntervalOk: after.fastIntervalOk,
+          stackErrorCount: after.stackErrorCount,
+          rumbleOverflowCount: after.rumbleOverflowCount,
+        });
+      }
+
       const deltas = [];
       for (let i = 1; i < framesSent; i++) {
         deltas.push(sendTimes[i] - sendTimes[i - 1]);
